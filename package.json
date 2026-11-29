@@ -4,13 +4,14 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "format": "prettier --write src tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
-    "format:check": "prettier --check src tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
+    "format": "prettier --write src scripts tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
+    "format:check": "prettier --check src scripts tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
     "dev": "vite --host 0.0.0.0",
     "build": "tsc -b && vite build",
     "preview": "vite preview --host 0.0.0.0",
-    "test": "node --experimental-strip-types --test tests/quest-utils.test.ts",
-    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test --test-coverage-include='src/lib/*.ts' tests/quest-utils.test.ts",
+    "test": "node --experimental-strip-types --test tests/*.test.ts",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test --test-coverage-include='src/lib/*.ts' --test-coverage-include='scripts/*.ts' tests/*.test.ts",
+    "data:sync": "node --experimental-strip-types scripts/sync-quests.ts",
     "test:e2e": "playwright test"
   },
   "dependencies": {

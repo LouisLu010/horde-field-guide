@@ -1,6 +1,9 @@
-import type { Quest, Zone } from '../types.ts';
+import type { CatalogRecord, Quest, Zone } from '../types.ts';
+import snapshot from './catalog.json' with { type: 'json' };
+import { buildQuest } from '../lib/catalog.ts';
+import { guideAdditions } from './guide-additions.ts';
 
-export const zones: Zone[] = [
+const curatedZones: Zone[] = [
   { id: 'tanaris', name: '塔纳利斯', shortName: '塔纳利斯', mapId: 1446, color: '#b58b4b' },
   { id: 'ungoro', name: '安戈洛环形山', shortName: '安戈洛', mapId: 1449, color: '#647d54' },
   { id: 'felwood', name: '费伍德森林', shortName: '费伍德', mapId: 1448, color: '#6d7957' },
@@ -13,7 +16,7 @@ const source = (id: number) => ({
   reviewedAt: '2026-11-29',
 });
 
-export const quests: Quest[] = [
+const curatedQuests: Quest[] = [
   {
     id: 2605,
     name: '口渴的地精',
@@ -349,7 +352,7 @@ export const quests: Quest[] = [
     steps: [
       {
         title: '在棘齿城接任务',
-        body: '前往贫瘠之地的棘齿城，找到莉芙·雷兹菲克斯。这里显示的安戈洛地图只标收集地点。',
+        body: '前往贫瘠之地的棘齿城，找到莉芙·雷兹菲克斯。下方地图会随所选地点切换到对应地区。',
         locationIndex: 0,
       },
       {
@@ -658,3 +661,59 @@ export const quests: Quest[] = [
     ...source(5082),
   },
 ];
+
+export const catalogMetadata = snapshot.metadata;
+export const zones: Zone[] = [
+  ...curatedZones,
+  ...snapshot.zones.filter((zone) => !curatedZones.some((curated) => curated.id === zone.id)),
+];
+const curatedById = new Map(curatedQuests.map((quest) => [quest.id, quest]));
+export const quests: Quest[] = (snapshot.quests as CatalogRecord[])
+  .map((record): Quest => {
+    const reference = buildQuest(record, catalogMetadata.importedAt);
+    const addition = guideAdditions[record.id];
+    if (addition) {
+      const { keepLocationKinds, ...guide } = addition;
+      return {
+        ...reference,
+        ...guide,
+        contentKind: 'curated',
+        locations: keepLocationKinds
+          ? reference.locations.filter((location) => keepLocationKinds.includes(location.kind))
+          : reference.locations,
+      };
+    }
+    const curated = curatedById.get(record.id);
+    if (!curated) return reference;
+    // 保留原有步骤序号，已有勾选不会因补充数据而错位。
+    return {
+      ...reference,
+      ...curated,
+      contentKind: 'curated',
+      locations: curated.locations.map((location) => {
+        if (location.zoneId || location.kind !== 'start') return location;
+        return (
+          record.locations.find(
+            (candidate) => candidate.kind === location.kind && candidate.name === location.name,
+          ) ?? location
+        );
+      }),
+      restrictions: reference.restrictions,
+      relations: reference.relations,
+    };
+  })
+  .sort((a, b) => {
+    const first = curatedQuests.findIndex((quest) => quest.id === a.id);
+    const second = curatedQuests.findIndex((quest) => quest.id === b.id);
+    if (first >= 0 || second >= 0)
+      return (first < 0 ? Infinity : first) - (second < 0 ? Infinity : second);
+    return (a.level ?? Infinity) - (b.level ?? Infinity) || a.id - b.id;
+  });
+
+export const questById = new Map(quests.map((quest) => [quest.id, quest]));
+export const zoneById = new Map(zones.map((zone) => [zone.id, zone]));
+export const guideCounts = {
+  curated: quests.filter((quest) => quest.contentKind === 'curated').length,
+  reference: quests.filter((quest) => quest.contentKind === 'reference').length,
+  incomplete: quests.filter((quest) => quest.contentKind === 'incomplete').length,
+};

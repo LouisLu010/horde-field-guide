@@ -2352,3 +2352,221 @@ svg {
     scroll-behavior: auto !important;
   }
 }
+
+.coverage-note {
+  margin-bottom: 20px;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  color: #626d59;
+  font-size: 13px;
+  line-height: 1.9;
+}
+.coverage-note summary {
+  cursor: pointer;
+}
+.coverage-note p {
+  margin-top: 10px;
+}
+.catalog-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  padding: 15px 0 3px;
+}
+.catalog-filters label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: #626d59;
+}
+.catalog-filters select {
+  max-width: 180px;
+  min-height: 36px;
+  padding: 6px 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--paper);
+  color: var(--text);
+  font: inherit;
+}
+.row-meta {
+  flex-wrap: wrap;
+  row-gap: 5px;
+}
+.quest-row-text > p {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 24px;
+  gap: 12px;
+  font-size: 13px;
+  color: #626d59;
+}
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.content-notice {
+  padding: 15px 18px;
+  margin-bottom: 20px;
+  border-left: 3px solid #7b8765;
+  background: #eeefe4;
+  font-size: 14px;
+  color: #485540;
+  line-height: 1.8;
+}
+.content-notice.incomplete {
+  border-left-color: #a65335;
+  background: #f2e8dc;
+}
+.content-notice strong {
+  font-weight: 600;
+}
+.content-notice p {
+  margin: 6px 0;
+}
+.content-notice > span {
+  font-size: 12px;
+}
+.availability-note {
+  padding: 14px;
+  margin-bottom: 20px;
+  color: #784828;
+  background: #f5e7d6;
+  font-size: 14px;
+  line-height: 1.8;
+}
+.quest-restrictions {
+  color: #626d59;
+  font-size: 13px;
+  line-height: 1.9;
+  margin-top: 14px;
+}
+.quest-meta {
+  flex-wrap: wrap;
+}
+.step-content p,
+.detail-objective {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
+}
+.quest-relations {
+  margin-top: 24px;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.quest-relations h2 {
+  font-size: 17px;
+  font-family: var(--serif);
+  font-weight: 500;
+}
+.quest-relations h3 {
+  font-size: 12px;
+  color: #626d59;
+  margin: 18px 0 8px;
+  font-weight: 500;
+}
+.quest-relations button,
+.quest-relations a {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  padding: 10px 12px;
+  margin-bottom: 6px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  text-align: left;
+  font-size: 14px;
+  line-height: 1.6;
+  color: #765d3c;
+}
+.quest-relations button:hover {
+  background: #eeeede;
+}
+.quest-relations button span {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: #626d59;
+}
+.quest-relations > p {
+  font-size: 12px;
+  line-height: 1.9;
+  color: #626d59;
+  margin-top: 15px;
+}
+.map-unavailable {
+  padding: 30px 22px;
+  min-height: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  background: #eaeade;
+  color: #626d59;
+  font-size: 14px;
+  line-height: 1.8;
+  text-align: center;
+}
+.large-text .catalog-filters label,
+.large-text .coverage-note {
+  font-size: 15px;
+}
+.large-text .content-notice,
+.large-text .availability-note,
+.large-text .quest-restrictions {
+  font-size: 16px;
+}
+@media (max-width: 899px) {
+  .quest-relations {
+    margin-top: 0;
+  }
+}
+@media (max-width: 650px) {
+  .catalog-filters {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+  .catalog-filters label {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 5px;
+  }
+  .catalog-filters select {
+    width: 100%;
+    max-width: none;
+    min-width: 0;
+    font-size: 12px;
+  }
+  .quest-relations {
+    width: 100%;
+  }
+  .coverage-note {
+    padding: 12px;
+    font-size: 12px;
+  }
+  .total-count {
+    white-space: nowrap;
+  }
+  .row-meta {
+    column-gap: 9px;
+  }
+  .pagination {
+    font-size: 12px;
+  }
+  .large-text .catalog-filters select {
+    font-size: 14px;
+  }
+}

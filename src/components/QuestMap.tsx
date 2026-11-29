@@ -1,6 +1,6 @@
 import { Check, Copy, Expand, MapPin, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { zones } from '../data/quests.ts';
+import { zoneById } from '../data/quests.ts';
 import type { Quest } from '../types.ts';
 
 interface QuestMapProps {
@@ -10,12 +10,16 @@ interface QuestMapProps {
 }
 
 export function QuestMap({ quest, activeLocation, onLocation }: QuestMapProps) {
-  const zone = zones.find((item) => item.id === quest.zoneId)!;
   const selected = quest.locations[activeLocation];
+  const zone = zoneById.get(selected.zoneId ?? quest.zoneId)!;
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState(false);
-  const hasCoords = selected.x !== undefined && selected.y !== undefined;
+  const hasCoords =
+    Boolean(zone.mapId) &&
+    selected.zoneId === zone.id &&
+    selected.x !== undefined &&
+    selected.y !== undefined;
   const coords = hasCoords ? `${selected.x!.toFixed(1)}, ${selected.y!.toFixed(1)}` : '';
 
   useEffect(() => {
@@ -38,49 +42,55 @@ export function QuestMap({ quest, activeLocation, onLocation }: QuestMapProps) {
     }
   };
 
-  const renderMap = (expanded = false) => (
-    <div className={`map-canvas ${expanded ? 'expanded' : ''}`}>
-      <img
-        src={`/maps/${zone.mapId}.webp`}
-        alt={`${zone.name}游戏地图，任务地点用数字标记`}
-        width="1002"
-        height="668"
-      />
-      <div className="map-markers">
-        {quest.locations.map((location, index) =>
-          location.zoneId === quest.zoneId &&
-          location.x !== undefined &&
-          location.y !== undefined ? (
-            <button
-              key={index}
-              className={`map-marker ${activeLocation === index ? 'selected' : ''} ${location.kind}`}
-              style={{ left: `${location.x}%`, top: `${location.y}%` }}
-              onClick={() => onLocation(index)}
-              aria-label={`地点 ${index + 1}：${location.name}`}
-              aria-pressed={activeLocation === index}
-            >
-              <span>{index + 1}</span>
-            </button>
-          ) : null,
-        )}
+  const renderMap = (expanded = false) =>
+    zone.mapId ? (
+      <div className={`map-canvas ${expanded ? 'expanded' : ''}`}>
+        <img
+          src={`/maps/${zone.mapId}.webp`}
+          alt={`${zone.name}游戏地图，任务地点用数字标记`}
+          width="1002"
+          height="668"
+        />
+        <div className="map-markers">
+          {quest.locations.map((location, index) =>
+            location.zoneId === zone.id && location.x !== undefined && location.y !== undefined ? (
+              <button
+                key={index}
+                className={`map-marker ${activeLocation === index ? 'selected' : ''} ${location.kind}`}
+                style={{ left: `${location.x}%`, top: `${location.y}%` }}
+                onClick={() => onLocation(index)}
+                aria-label={`地点 ${index + 1}：${location.name}`}
+                aria-pressed={activeLocation === index}
+              >
+                <span>{index + 1}</span>
+              </button>
+            ) : null,
+          )}
+        </div>
+        <span className="map-direction" aria-hidden="true">
+          N<span>↑</span>
+        </span>
       </div>
-      <span className="map-direction" aria-hidden="true">
-        N<span>↑</span>
-      </span>
-    </div>
-  );
+    ) : (
+      <div className="map-unavailable">
+        <MapPin size={30} />
+        <strong>{zone.name}</strong>
+        <p>该地区暂无可用底图。请按任务文字和已知地点查找。</p>
+      </div>
+    );
 
   return (
     <section className="map-panel" aria-labelledby="map-heading">
       <div className="panel-heading">
         <h2 id="map-heading">
           <MapPin size={18} />
-          去哪儿做
+          去哪儿做 · {zone.name}
         </h2>
         <button
           className="icon-button"
           onClick={() => dialogRef.current?.showModal()}
           aria-label="放大地图"
+          disabled={!zone.mapId}
         >
           <Expand size={18} />
         </button>
@@ -116,11 +126,7 @@ export function QuestMap({ quest, activeLocation, onLocation }: QuestMapProps) {
             {copied ? <Check size={14} /> : <Copy size={14} />}
           </button>
         ) : (
-          <p className="unlocated">
-            {selected.zoneId
-              ? '暂无核实坐标，请按文字说明寻找。'
-              : '地点在另一张地图，请按文字说明前往。'}
-          </p>
+          <p className="unlocated">暂无核实坐标，请按文字说明寻找。</p>
         )}
         {copied ? (
           <span className="copy-status" role="status">
@@ -134,7 +140,10 @@ export function QuestMap({ quest, activeLocation, onLocation }: QuestMapProps) {
         ) : null}
       </div>
       <p className="map-note">
-        坐标来自社区参考，可能与无限服实机有差异。标记表示地点，不是实际行走路线。
+        {selected.source
+          ? `地点来源：${({ questie: 'QuestieDB', rxp: 'RestedXP', ingame: '社区实测', poi: '客户端标记', pscorr: 'Polestar', 'polestar-data': 'Polestar（较旧版本的补充位置）', riding_questie: 'QuestieDB', riding_eglink: 'EG Link' } as Record<string, string>)[selected.source] ?? '社区资料'}。`
+          : ''}
+        坐标为参考，本站未实测。跨地区时地图随地点切换；标记不表示行走路线。
       </p>
       <dialog
         ref={dialogRef}

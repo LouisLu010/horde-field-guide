@@ -1,5 +1,5 @@
 import type { Journal, Quest, QuestFilters } from '../types.ts';
-import { quests, zones } from '../data/quests.ts';
+import { quests, questById, zoneById } from '../data/quests.ts';
 
 export const JOURNAL_KEY = 'horde-field-guide:v1';
 
@@ -94,7 +94,7 @@ export function toggleStep(journal: Journal, quest: Quest, index: number): Journ
 }
 
 export function toggleBookmark(journal: Journal, questId: number): Journal {
-  if (!quests.some((quest) => quest.id === questId)) return journal;
+  if (!questById.has(questId)) return journal;
   return {
     ...journal,
     bookmarks: journal.bookmarks.includes(questId)
@@ -107,11 +107,41 @@ function normalize(text: string) {
   return text.toLocaleLowerCase().replace(/[\s\p{P}]/gu, '');
 }
 
+const searchIndex = new WeakMap<Quest, string>();
+
+export function paginateQuests<T>(items: T[], requestedPage = 1, pageSize = 30) {
+  const size = Number.isFinite(pageSize) ? Math.max(1, Math.floor(pageSize)) : 30;
+  const pages = Math.max(1, Math.ceil(items.length / size));
+  const page = Number.isFinite(requestedPage)
+    ? Math.min(pages, Math.max(1, Math.floor(requestedPage)))
+    : 1;
+  return { items: items.slice((page - 1) * size, page * size), page, pages };
+}
+
 export function filterQuests(items: Quest[], filters: QuestFilters, journal: Journal): Quest[] {
   const terms = filters.query.trim().split(/\s+/).map(normalize).filter(Boolean);
+  const exactId = /^#?\d+$/.test(filters.query.trim())
+    ? Number(filters.query.trim().replace('#', ''))
+    : null;
   return items.filter((quest) => {
+    if (filters.scope === 'leveling' && filters.view !== 'journal' && !quest.scope) return false;
+    if (filters.content === 'new' && !quest.isNew) return false;
+    if (
+      filters.content &&
+      filters.content !== 'all' &&
+      filters.content !== 'new' &&
+      quest.contentKind !== filters.content
+    )
+      return false;
+    if (filters.category && filters.category !== 'all' && quest.category !== filters.category)
+      return false;
+    if (exactId !== null && quest.id !== exactId) return false;
     if (filters.zoneId !== 'all' && quest.zoneId !== filters.zoneId) return false;
-    if (filters.playerLevel !== null && quest.minLevel > filters.playerLevel) return false;
+    if (
+      filters.playerLevel !== null &&
+      (quest.minLevel === null || quest.minLevel <= 0 || quest.minLevel > filters.playerLevel)
+    )
+      return false;
     const progress = questProgress(quest, journal);
     if (
       filters.view === 'journal' &&
@@ -122,23 +152,28 @@ export function filterQuests(items: Quest[], filters: QuestFilters, journal: Jou
       return false;
     if (filters.status === 'active' && (progress.done || progress.completed === 0)) return false;
     if (filters.status === 'done' && !progress.done) return false;
-    const zone = zones.find((item) => item.id === quest.zoneId);
-    const haystack = normalize(
-      [
-        quest.name,
-        quest.summary,
-        quest.objective,
-        zone?.name,
-        quest.id,
-        ...quest.keywords,
-        ...quest.locations.map((location) => `${location.name}${location.area}`),
-      ].join(' '),
-    );
+    if (!terms.length || exactId !== null) return true;
+    let haystack = searchIndex.get(quest);
+    if (haystack === undefined) {
+      const zone = zoneById.get(quest.zoneId);
+      haystack = normalize(
+        [
+          quest.name,
+          quest.summary,
+          quest.objective,
+          zone?.name,
+          quest.id,
+          ...quest.keywords,
+          ...quest.locations.map((location) => `${location.name}${location.area}`),
+        ].join(' '),
+      );
+      searchIndex.set(quest, haystack);
+    }
     return terms.every((term) => haystack.includes(term));
   });
 }
 
 export function getQuestFromHash(hash: string): Quest | undefined {
   const match = /^#quest\/(\d+)$/.exec(hash);
-  return match ? quests.find((quest) => quest.id === Number(match[1])) : undefined;
+  return match ? questById.get(Number(match[1])) : undefined;
 }

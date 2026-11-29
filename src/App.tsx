@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { Header } from './components/Header.tsx';
 import { QuestDetail } from './components/QuestDetail.tsx';
 import { QuestList } from './components/QuestList.tsx';
-import { quests } from './data/quests.ts';
+import { questById } from './data/quests.ts';
 import { useJournal } from './hooks/useJournal.ts';
 import { getQuestFromHash, toggleBookmark, toggleStep } from './lib/quest-utils.ts';
 import type { Quest, QuestFilters } from './types.ts';
@@ -14,6 +14,10 @@ const defaultFilters: QuestFilters = {
   playerLevel: null,
   view: 'all',
   status: 'all',
+  scope: 'leveling',
+  content: 'all',
+  category: 'all',
+  page: 1,
 };
 
 export function App() {
@@ -104,7 +108,7 @@ export function App() {
             }))
           }
           onNext={(id) => {
-            const next = quests.find((item) => item.id === id);
+            const next = questById.get(id);
             if (next) openQuest(next);
           }}
         />
@@ -112,7 +116,12 @@ export function App() {
         <QuestList
           filters={{ ...filters, view }}
           onFilters={(next) => {
-            setFilters(next);
+            const changed = Object.keys(next).some(
+              (key) =>
+                key !== 'page' &&
+                next[key as keyof QuestFilters] !== filters[key as keyof QuestFilters],
+            );
+            setFilters({ ...next, page: changed ? 1 : next.page });
             if (next.view !== view)
               window.location.hash = next.view === 'journal' ? 'journal' : 'quests';
           }}

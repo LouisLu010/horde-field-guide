@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { quests, zones } from '../src/data/quests.ts';
+import { catalogMetadata, guideCounts, quests, zones } from '../src/data/quests.ts';
 import {
   emptyJournal,
   filterQuests,
   getQuestFromHash,
   JOURNAL_KEY,
   parseJournal,
+  paginateQuests,
   questProgress,
   readJournal,
   toggleBookmark,
@@ -26,16 +27,28 @@ const first = quests[0];
 
 describe('quest search and filters', () => {
   it('lists the actual curated collection', () => {
-    assert.equal(filterQuests(quests, filters, emptyJournal()).length, 12);
+    assert.equal(
+      filterQuests(quests, filters, emptyJournal()).length,
+      catalogMetadata.counts.imported,
+    );
+    assert.equal(
+      quests.filter((quest) => quest.contentKind === 'curated').length,
+      guideCounts.curated,
+    );
   });
   it('searches by quest, item, NPC, map and ID', () => {
-    for (const query of ['口渴的地精', '露水腺', '马林', '2605']) {
+    for (const query of ['口渴的地精', '露水腺', '2605', '#2605']) {
       assert.deepEqual(
         filterQuests(quests, { ...filters, query }, emptyJournal()).map((q) => q.id),
         [2605],
       );
     }
-    assert.equal(filterQuests(quests, { ...filters, query: '冬泉谷' }, emptyJournal()).length, 2);
+    assert.ok(
+      filterQuests(quests, { ...filters, query: '马林' }, emptyJournal()).some(
+        (quest) => quest.id === 2605,
+      ),
+    );
+    assert.ok(filterQuests(quests, { ...filters, query: '冬泉谷' }, emptyJournal()).length > 2);
   });
   it('matches punctuation and case while requiring every search term', () => {
     assert.equal(
@@ -57,16 +70,22 @@ describe('quest search and filters', () => {
       { ...filters, zoneId: 'tanaris', playerLevel: 40 },
       emptyJournal(),
     );
-    assert.deepEqual(
-      selected.map((q) => q.id),
-      [1690, 992, 1560],
+    assert.ok(selected.length > 3);
+    assert.ok(
+      selected.every(
+        (quest) => quest.zoneId === 'tanaris' && quest.minLevel !== null && quest.minLevel <= 40,
+      ),
     );
     assert.equal(
       filterQuests(quests, { ...filters, zoneId: 'winterspring', playerLevel: 40 }, emptyJournal())
         .length,
       0,
     );
-    assert.equal(filterQuests(quests, { ...filters, playerLevel: 60 }, emptyJournal()).length, 12);
+    assert.ok(
+      filterQuests(quests, { ...filters, playerLevel: 60 }, emptyJournal()).every(
+        (quest) => quest.minLevel !== null && quest.minLevel > 0 && quest.minLevel <= 60,
+      ),
+    );
   });
   it('shows only saved, started or annotated quests in journal', () => {
     const journal = emptyJournal();
@@ -201,7 +220,8 @@ describe('routes and data integrity', () => {
     assert.equal(new Set(quests.map((q) => q.id)).size, quests.length);
     for (const quest of quests) {
       assert.ok(zones.some((zone) => zone.id === quest.zoneId));
-      assert.ok(quest.minLevel <= quest.level);
+      assert.ok(quest.level === null || Number.isFinite(quest.level));
+      assert.ok(quest.minLevel === null || Number.isFinite(quest.minLevel));
       assert.ok(quest.steps.length >= 3);
       assert.equal(quest.sourceUrl, `https://wuxianwow.com/quest/${quest.id}`);
       for (const step of quest.steps) {
@@ -219,5 +239,55 @@ describe('routes and data integrity', () => {
       }
       if (quest.nextQuest?.id) assert.ok(quests.some((next) => next.id === quest.nextQuest!.id));
     }
+  });
+});
+
+describe('expanded catalog filters and pagination', () => {
+  it('keeps all imported quests accessible and includes related 40–60 level tasks', () => {
+    const leveling = filterQuests(quests, { ...filters, scope: 'leveling' }, emptyJournal());
+    assert.equal(leveling.length, catalogMetadata.counts.leveling);
+    assert.ok(leveling.some((quest) => quest.id === 84213));
+    assert.equal(
+      filterQuests(quests, { ...filters, scope: 'all' }, emptyJournal()).length,
+      quests.length,
+    );
+  });
+  it('searches exact quest IDs and separates similarly named stages', () => {
+    assert.deepEqual(
+      filterQuests(quests, { ...filters, query: '4245' }, emptyJournal()).map((quest) => quest.id),
+      [4245],
+    );
+    for (const id of [1690, 1691, 4243, 4244, 4245])
+      assert.equal(getQuestFromHash(`#quest/${id}`)?.id, id);
+  });
+  it('filters imported sources, new content and categories', () => {
+    for (const content of ['curated', 'reference', 'incomplete'] as const) {
+      const rows = filterQuests(quests, { ...filters, content }, emptyJournal());
+      assert.equal(rows.length, guideCounts[content]);
+      assert.ok(rows.every((quest) => quest.contentKind === content));
+    }
+    const newRows = filterQuests(quests, { ...filters, content: 'new' }, emptyJournal());
+    assert.equal(newRows.length, catalogMetadata.counts.newQuests);
+    assert.ok(newRows.every((quest) => quest.isNew));
+    const dungeon = filterQuests(quests, { ...filters, category: '地下城' }, emptyJournal());
+    assert.ok(dungeon.length > 0);
+    assert.ok(dungeon.every((quest) => quest.category === '地下城'));
+  });
+  it('does not hide low-level saved prerequisites from the journal', () => {
+    const prerequisite = quests.find((quest) => !quest.scope)!;
+    const journal = toggleBookmark(emptyJournal(), prerequisite.id);
+    assert.equal(
+      filterQuests(quests, { ...filters, scope: 'leveling', view: 'journal' }, journal)[0]?.id,
+      prerequisite.id,
+    );
+  });
+  it('clamps pages and handles empty results and invalid sizes', () => {
+    const items = Array.from({ length: 65 }, (_, index) => index);
+    assert.deepEqual(paginateQuests(items, 2).items, items.slice(30, 60));
+    assert.deepEqual(paginateQuests(items, 99), { items: items.slice(60), page: 3, pages: 3 });
+    assert.equal(paginateQuests(items, -1).page, 1);
+    assert.equal(paginateQuests(items, NaN, Infinity).items.length, 30);
+    assert.equal(paginateQuests(items, 1, 0).items.length, 1);
+    assert.deepEqual(paginateQuests([]), { items: [], page: 1, pages: 1 });
   });
 });

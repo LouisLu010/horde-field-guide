@@ -13,7 +13,7 @@ import {
   NotebookPen,
 } from 'lucide-react';
 import { useState } from 'react';
-import { zones } from '../data/quests.ts';
+import { catalogMetadata, questById, zoneById } from '../data/quests.ts';
 import { questProgress } from '../lib/quest-utils.ts';
 import type { Journal, Quest } from '../types.ts';
 import { QuestMap } from './QuestMap.tsx';
@@ -40,7 +40,7 @@ export function QuestDetail({
   onNext,
 }: QuestDetailProps) {
   const [activeLocation, setActiveLocation] = useState(0);
-  const zone = zones.find((item) => item.id === quest.zoneId)!;
+  const zone = zoneById.get(quest.zoneId)!;
   const progress = questProgress(quest, journal);
   const completed = journal.steps[quest.id] ?? [];
   const bookmarked = journal.bookmarks.includes(quest.id);
@@ -58,8 +58,9 @@ export function QuestDetail({
               <MapPin size={14} />
               {zone.name}
             </span>
-            <span>Lv. {quest.level}</span>
+            <span>{quest.level && quest.level > 0 ? `Lv. ${quest.level}` : '等级待确认'}</span>
             <span>{quest.type}</span>
+            <span>任务 #{quest.id}</span>
           </div>
           <h1>{quest.name}</h1>
           <p className="detail-objective">{quest.objective}</p>
@@ -75,6 +76,30 @@ export function QuestDetail({
       </div>
       <div className="detail-columns">
         <div className="detail-main">
+          <div
+            className={`content-notice ${quest.contentKind === 'incomplete' ? 'incomplete' : ''}`}
+          >
+            <strong>
+              {quest.contentKind === 'curated'
+                ? '人工详细攻略'
+                : quest.contentKind === 'reference'
+                  ? '资料步骤'
+                  : '资料待补充'}
+            </strong>
+            <p>
+              {quest.contentKind === 'curated'
+                ? '已人工整理步骤与常见卡点，尚未在游戏内实测。'
+                : quest.contentKind === 'reference'
+                  ? '根据任务目标、接取人与交付地点整理。精确走法及特殊触发条件请结合游戏日志核对。'
+                  : '接取、目标或交付资料存在缺项。下面展示已知内容，缺失信息请通过游戏日志或原始资料核对。'}
+            </p>
+            {quest.isNew ? <span>来源标记为无限服新增或关联新增内容</span> : null}
+          </div>
+          {quest.availabilityNote ? (
+            <p className="availability-note" role="note">
+              {quest.availabilityNote}
+            </p>
+          ) : null}
           <div className="preparation">
             <div>
               <Flag size={18} />
@@ -91,9 +116,18 @@ export function QuestDetail({
               </p>
             </div>
           </div>
+          {quest.restrictions?.length ? (
+            <p className="quest-restrictions">
+              接取条件参考：{quest.restrictions.join('；')}。{quest.faction}
+            </p>
+          ) : null}
           <section className="steps-section" aria-labelledby="steps-heading">
             <div className="section-title">
-              <h2 id="steps-heading">跟着这几步，就好了。</h2>
+              <h2 id="steps-heading">
+                {quest.contentKind === 'curated'
+                  ? '跟着这几步，就好了。'
+                  : '这条任务，按步骤查看。'}
+              </h2>
               <span className="steps-count">
                 {progress.completed} / {progress.total} 步
               </span>
@@ -192,13 +226,30 @@ export function QuestDetail({
             </summary>
             <div>
               <p>
-                目标、等级及任务关系核对自「无限百科」导出的国服客户端 1.60.1.71139
-                数据。步骤为本站整理，未进行游戏内实测。
+                资料来自「无限图鉴 wuxianwow.com」，版本 {catalogMetadata.build}
+                。任务目标与等级来自客户端／服务器缓存；接取条件和地点包含社区补充数据。本站未进行游戏内实测。
               </p>
               <p>
-                NPC 和目标坐标来自该站标注为临时的 QuestieDB 数据；缺失位置不会补造。任务 ID：
+                地点可能来自 QuestieDB、RestedXP、EG Link、Polestar
+                或客户端标记，具体见地点说明。缺失位置不会补造。任务 ID：
                 {quest.id}。资料核对日期：{quest.reviewedAt}。
               </p>
+              {quest.supplementFields?.length ? (
+                <p>
+                  补充字段：{quest.supplementFields.join('、')}。取自 Polestar forever-db{' '}
+                  {catalogMetadata.supplement.version}（客户端 {catalogMetadata.supplement.build}
+                  ），只补缺项；版本较旧，仍需游戏内核对。部分名称保留上游英文。
+                </p>
+              ) : null}
+              {quest.supplementFields?.length ? (
+                <a
+                  href={`https://github.com/fitzforge/polestar/tree/${catalogMetadata.supplement.commit}/forever-db`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  查看 Polestar 补充资料 <ExternalLink size={13} />
+                </a>
+              ) : null}
               <a href={quest.sourceUrl} target="_blank" rel="noreferrer">
                 查看原始任务资料
                 <ExternalLink size={13} />
@@ -229,7 +280,43 @@ export function QuestDetail({
               {(journal.notes[quest.id] ?? '').length}/1000
             </span>
           </section>
-          {quest.nextQuest ? (
+          {quest.relations?.length ? (
+            <section className="quest-relations" aria-labelledby="relations-heading">
+              <h2 id="relations-heading">前置与后续任务</h2>
+              {quest.relations.map((relation) => (
+                <div key={relation.label}>
+                  <h3>{relation.label}</h3>
+                  {relation.ids.map((id) => {
+                    const related = questById.get(id);
+                    return related ? (
+                      <button key={id} onClick={() => onNext(id)}>
+                        {related.name}
+                        <span>
+                          #{id} ·{' '}
+                          {related.minLevel && related.minLevel > 0
+                            ? `${related.minLevel} 级起`
+                            : '等级待确认'}{' '}
+                          <ArrowRight size={13} />
+                        </span>
+                      </button>
+                    ) : (
+                      <a
+                        key={id}
+                        href={`https://wuxianwow.com/quest/${id}`}
+                        target="_blank"
+                        rel="noreferrer"
+                      >
+                        任务 #{id} · 查看来源 <ExternalLink size={13} />
+                      </a>
+                    );
+                  })}
+                </div>
+              ))}
+              <p>任务关系含社区资料。“前序线索”不等于必做条件；互斥任务请先核对游戏日志。</p>
+            </section>
+          ) : null}
+          {quest.nextQuest &&
+          !quest.relations?.some((relation) => relation.label === '后续任务') ? (
             <div className="next-quest">
               <span>这条任务之后</span>
               <strong>{quest.nextQuest.name}</strong>

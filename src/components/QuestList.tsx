@@ -12,9 +12,14 @@ import {
   X,
 } from 'lucide-react';
 import { useRef } from 'react';
-import { quests, zones } from '../data/quests.ts';
-import { filterQuests, questProgress } from '../lib/quest-utils.ts';
-import type { Journal, Quest, QuestFilters, ZoneId } from '../types.ts';
+import { catalogMetadata, guideCounts, quests, zones, zoneById } from '../data/quests.ts';
+import { filterQuests, paginateQuests, questProgress } from '../lib/quest-utils.ts';
+import type { Journal, Quest, QuestFilters } from '../types.ts';
+
+const zoneCounts = new Map<string, number>();
+for (const quest of quests) zoneCounts.set(quest.zoneId, (zoneCounts.get(quest.zoneId) ?? 0) + 1);
+const browseZones = zones.filter((zone) => zoneCounts.has(zone.id));
+const categories = [...new Set(quests.map((quest) => quest.category).filter(Boolean))].sort();
 
 interface QuestListProps {
   filters: QuestFilters;
@@ -27,10 +32,21 @@ interface QuestListProps {
 export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: QuestListProps) {
   const searchRef = useRef<HTMLInputElement>(null);
   const items = filterQuests(quests, filters, journal);
+  const pagination = paginateQuests(items, filters.page);
   const lastQuest = quests.find((quest) => quest.id === journal.lastQuestId);
   const isJournal = filters.view === 'journal';
   const clearFilters = () =>
-    onFilters({ ...filters, query: '', zoneId: 'all', playerLevel: null, status: 'all' });
+    onFilters({
+      ...filters,
+      query: '',
+      zoneId: 'all',
+      playerLevel: null,
+      status: 'all',
+      scope: 'leveling',
+      content: 'all',
+      category: 'all',
+      page: 1,
+    });
   const showResults = () =>
     document.getElementById('quest-list-heading')?.scrollIntoView({
       behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -163,11 +179,33 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
               <p>
                 {isJournal
                   ? '一条一条做，下一次打开接着来。'
-                  : '找谁接、去哪做、怎么交，都拆成简单几步。'}
+                  : '找接取人、查任务目标，也能顺着前置和后续继续找。'}
               </p>
             </div>
-            <span className="total-count">{quests.length} 篇已整理</span>
+            <span className="total-count">{quests.length.toLocaleString()} 条已收录</span>
           </div>
+          {!isJournal ? (
+            <details className="coverage-note">
+              <summary>
+                收录范围：40～60 级相关 {catalogMetadata.counts.leveling.toLocaleString()} 条 ·
+                查看内容完整度
+              </summary>
+              <p>
+                共 {quests.length.toLocaleString()}{' '}
+                条部落或未限定联盟的任务，包含低等级前置。人工详细攻略 {guideCounts.curated}{' '}
+                篇，资料步骤 {guideCounts.reference.toLocaleString()} 条，资料待补充{' '}
+                {guideCounts.incomplete.toLocaleString()} 条。
+              </p>
+              <p>
+                “资料步骤”按任务目标与地点自动整理；“待补充”缺少目标、接取或交付信息。未标阵营不保证你的角色可接，职业、种族、声望等条件请看详情。
+              </p>
+              <p>
+                范围来自 {catalogMetadata.importedAt} 的公开资料，任务等级或最低接取等级为 40～60
+                即计入。Polestar
+                的较旧版本补充了部分接交任务人与地点，详情中单独说明。资料未公开、加密或尚未确认开放的任务，无法保证覆盖；新增标签沿用来源标记。
+              </p>
+            </details>
+          ) : null}
           {isJournal ? (
             <form
               className="journal-search"
@@ -195,7 +233,7 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
             >
               全部地图
             </button>
-            {zones.map((zone) => (
+            {browseZones.slice(0, 4).map((zone) => (
               <button
                 key={zone.id}
                 className={filters.zoneId === zone.id ? 'selected' : ''}
@@ -205,6 +243,69 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
                 {zone.shortName}
               </button>
             ))}
+          </div>
+          <div className="catalog-filters">
+            <label>
+              地区
+              <select
+                aria-label="所有地区"
+                value={filters.zoneId}
+                onChange={(event) => onFilters({ ...filters, zoneId: event.target.value })}
+              >
+                <option value="all">全部地区</option>
+                {browseZones.map((zone) => (
+                  <option key={zone.id} value={zone.id}>
+                    {zone.name}（{zoneCounts.get(zone.id)}）
+                  </option>
+                ))}
+              </select>
+            </label>
+            {!isJournal ? (
+              <label>
+                范围
+                <select
+                  aria-label="任务等级范围"
+                  value={filters.scope ?? 'leveling'}
+                  onChange={(event) =>
+                    onFilters({ ...filters, scope: event.target.value as QuestFilters['scope'] })
+                  }
+                >
+                  <option value="leveling">40～60 级相关</option>
+                  <option value="all">全等级（含前置）</option>
+                </select>
+              </label>
+            ) : null}
+            <label>
+              内容
+              <select
+                aria-label="攻略内容"
+                value={filters.content ?? 'all'}
+                onChange={(event) =>
+                  onFilters({ ...filters, content: event.target.value as QuestFilters['content'] })
+                }
+              >
+                <option value="all">全部内容</option>
+                <option value="curated">人工详细攻略</option>
+                <option value="reference">资料步骤</option>
+                <option value="incomplete">资料待补充</option>
+                <option value="new">无限服新增标记</option>
+              </select>
+            </label>
+            <label>
+              分类
+              <select
+                aria-label="任务分类"
+                value={filters.category ?? 'all'}
+                onChange={(event) => onFilters({ ...filters, category: event.target.value })}
+              >
+                <option value="all">全部分类</option>
+                {categories.map((category) => (
+                  <option key={category} value={category}>
+                    {category}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
           <div className="filter-bar">
             <p role="status" aria-live="polite">
@@ -255,7 +356,8 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
           </div>
           {filters.playerLevel !== null ? (
             <div className="filter-explanation">
-              显示满足 {filters.playerLevel} 级门槛的任务，前置条件请查看详情。
+              显示最低等级不超过 {filters.playerLevel}{' '}
+              的任务；等级未知的暂不显示，前置条件请查看详情。
               <button
                 aria-label="清除等级筛选"
                 onClick={() => onFilters({ ...filters, playerLevel: null })}
@@ -265,7 +367,7 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
             </div>
           ) : null}
           <div className="quest-list">
-            {items.map((quest) => (
+            {pagination.items.map((quest) => (
               <QuestRow
                 key={quest.id}
                 quest={quest}
@@ -288,7 +390,7 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
                 <p>
                   {isJournal
                     ? '收藏一条任务，或勾选做过的步骤，它就会出现在这里。'
-                    : '第一版收录了 12 条任务。可以换个物品名搜索，或去无限百科继续查找。'}
+                    : '可清除筛选，或切换到“全等级”查找前置任务。也可以换任务 ID、NPC 或物品名搜索。'}
                 </p>
                 <div>
                   <button className="secondary-button" onClick={clearFilters}>
@@ -325,6 +427,33 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
               </div>
             ) : null}
           </div>
+          {pagination.pages > 1 ? (
+            <nav className="pagination" aria-label="任务分页">
+              <button
+                className="secondary-button"
+                disabled={pagination.page === 1}
+                onClick={() => {
+                  onFilters({ ...filters, page: pagination.page - 1 });
+                  showResults();
+                }}
+              >
+                上一页
+              </button>
+              <span>
+                第 {pagination.page} / {pagination.pages} 页
+              </span>
+              <button
+                className="secondary-button"
+                disabled={pagination.page === pagination.pages}
+                onClick={() => {
+                  onFilters({ ...filters, page: pagination.page + 1 });
+                  showResults();
+                }}
+              >
+                下一页
+              </button>
+            </nav>
+          ) : null}
           {items.length > 0 ? (
             <p className="list-end">
               <span />
@@ -373,8 +502,10 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
           <section className="version-note">
             <Shield size={20} strokeWidth={1.5} />
             <h3>版本对了，路才对。</h3>
-            <p>任务目标已核对无限服社区数据。地图坐标仍是参考，未在游戏中实测；每篇都附了来源。</p>
-            <span>本次整理 · 2026.11.29</span>
+            <p>
+              任务目标与地点来自无限图鉴。每条标明内容完整度和来源；坐标为参考，本站尚未在游戏中实测。
+            </p>
+            <span>资料版本 · {catalogMetadata.build}</span>
           </section>
           <p className="personal-note">
             写给每一位
@@ -398,10 +529,10 @@ function QuestRow({
   onOpen: () => void;
   onBookmark: () => void;
 }) {
-  const zone = zones.find((item) => item.id === quest.zoneId)!;
+  const zone = zoneById.get(quest.zoneId)!;
   const progress = questProgress(quest, journal);
   const bookmarked = journal.bookmarks.includes(quest.id);
-  const zoneNames: Record<ZoneId, string> = {
+  const zoneNames: Record<string, string> = {
     tanaris: '沙',
     ungoro: '林',
     felwood: '森',
@@ -409,15 +540,28 @@ function QuestRow({
   };
   return (
     <article className={`quest-row ${progress.done ? 'completed' : ''}`}>
-      <button className="quest-open" onClick={onOpen} aria-label={`查看${quest.name}攻略`}>
+      <button
+        className="quest-open"
+        onClick={onOpen}
+        aria-label={`查看${quest.name}攻略，任务 ${quest.id}`}
+      >
         <div className={`quest-thumbnail zone-${quest.zoneId}`}>
-          <img src={`/maps/${zone.mapId}.webp`} alt="" loading="lazy" width="80" height="80" />
-          <span>{progress.done ? <Check size={23} /> : zoneNames[quest.zoneId]}</span>
+          {zone.mapId ? (
+            <img src={`/maps/${zone.mapId}.webp`} alt="" loading="lazy" width="80" height="80" />
+          ) : null}
+          <span>
+            {progress.done ? (
+              <Check size={23} />
+            ) : (
+              (zoneNames[quest.zoneId] ?? zone.name.slice(0, 1))
+            )}
+          </span>
         </div>
         <div className="quest-row-text">
           <div className="row-title">
             <h3>{quest.name}</h3>
             <span className="quest-type">{quest.type}</span>
+            {quest.isNew ? <span className="quest-type">新增标记</span> : null}
           </div>
           <p>{quest.summary}</p>
           <div className="row-meta">
@@ -425,7 +569,17 @@ function QuestRow({
               <MapPin size={12} />
               {zone.shortName}
             </span>
-            <span>{quest.minLevel} 级可接</span>
+            <span>
+              {quest.minLevel && quest.minLevel > 0 ? `${quest.minLevel} 级起` : '等级待确认'}
+            </span>
+            <span>#{quest.id}</span>
+            <span>
+              {quest.contentKind === 'curated'
+                ? '人工攻略'
+                : quest.contentKind === 'reference'
+                  ? '资料步骤'
+                  : '资料待补充'}
+            </span>
             <span>
               {progress.done
                 ? '已完成'
@@ -435,7 +589,9 @@ function QuestRow({
             </span>
           </div>
         </div>
-        <span className="quest-level">Lv. {quest.level}</span>
+        <span className="quest-level">
+          {quest.level && quest.level > 0 ? `Lv. ${quest.level}` : '等级待确认'}
+        </span>
         <ChevronRight className="row-arrow" size={20} />
       </button>
       <button
