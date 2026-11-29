@@ -114,7 +114,7 @@ export function QuestList({ filters, onFilters, journal, onQuest, onBookmark }: 
           </div>
           <div className="hero-art">
             <img
-              src="/journey.jpg"
+              src={`${import.meta.env.BASE_URL}journey.jpg`}
               width="1280"
               height="720"
               alt="魔兽世界无限官方截图：绿树环绕的林间小屋"
@@ -547,7 +547,13 @@ function QuestRow({
       >
         <div className={`quest-thumbnail zone-${quest.zoneId}`}>
           {zone.mapId ? (
-            <img src={`/maps/${zone.mapId}.webp`} alt="" loading="lazy" width="80" height="80" />
+            <img
+              src={`${import.meta.env.BASE_URL}maps/${zone.mapId}.webp`}
+              alt=""
+              loading="lazy"
+              width="80"
+              height="80"
+            />
           ) : null}
           <span>
             {progress.done ? (

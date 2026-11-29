@@ -46,7 +46,7 @@ export function QuestMap({ quest, activeLocation, onLocation }: QuestMapProps) {
     zone.mapId ? (
       <div className={`map-canvas ${expanded ? 'expanded' : ''}`}>
         <img
-          src={`/maps/${zone.mapId}.webp`}
+          src={`${import.meta.env.BASE_URL}maps/${zone.mapId}.webp`}
           alt={`${zone.name}游戏地图，任务地点用数字标记`}
           width="1002"
           height="668"

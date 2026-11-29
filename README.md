@@ -11,6 +11,14 @@ npm run dev
 
 默认端口为 5188。`npm run build` 生成可以部署到静态托管服务的 `dist/`，使用 hash 路由，无需服务器路由回退。项目不依赖后端服务、登录或 API 密钥。
 
+## GitHub Pages
+
+在线访问：`https://louislu010.github.io/horde-field-guide/`；源码仓库：`https://github.com/LouisLu010/horde-field-guide`。
+
+`.github/workflows/pages.yml` 在推送 `main` 后自动检查格式、运行单元测试、构建并发布 `dist/`。也可在 GitHub Actions 中手动执行。仓库的 Settings → Pages → Source 应选择 GitHub Actions。
+
+构建使用相对资源路径，地图、首页图片、字体和任务详情均可在仓库子目录访问。进度按浏览器与站点地址保存，本地开发地址的勾选不会自动迁移到线上地址。
+
 ## 已实现
 
 - 搜索任务名、任务 ID、NPC、物品及地图；同时支持地图和最低接取等级筛选。
