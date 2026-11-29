@@ -1,0 +1,32 @@
+{
+  "name": "horde-field-guide",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "format": "prettier --write src tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
+    "format:check": "prettier --check src tests package.json tsconfig.json vite.config.ts playwright.config.ts index.html",
+    "dev": "vite --host 0.0.0.0",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview --host 0.0.0.0",
+    "test": "node --experimental-strip-types --test tests/quest-utils.test.ts",
+    "test:coverage": "node --experimental-strip-types --experimental-test-coverage --test --test-coverage-include='src/lib/*.ts' tests/quest-utils.test.ts",
+    "test:e2e": "playwright test"
+  },
+  "dependencies": {
+    "lucide-react": "^1.83.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@axe-core/playwright": "^4.14.1",
+    "@playwright/test": "^1.65.1",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.0",
+    "prettier": "^3.10.1",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0"
+  }
+}
